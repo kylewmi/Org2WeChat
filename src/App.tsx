@@ -1,0 +1,270 @@
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { UploadCloud, Copy, FileText, Check, Settings2, Download } from 'lucide-react';
+import { parseOrgToHtml } from './lib/orgParser';
+
+export default function App() {
+  const [orgText, setOrgText] = useState<string>('');
+  const [htmlOutput, setHtmlOutput] = useState<string>('');
+  const [isParsing, setIsParsing] = useState(false);
+  const [isCopied, setIsCopied] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  
+  // Settings
+  const [themeColor, setThemeColor] = useState('#1a1a1a');
+  const [fontSize, setFontSize] = useState('16px');
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setIsParsing(true);
+    const timer = setTimeout(() => {
+      setHtmlOutput(parseOrgToHtml(orgText, { themeColor, fontSize }));
+      setIsParsing(false);
+    }, 300); // Small debounce
+    return () => clearTimeout(timer);
+  }, [orgText, themeColor, fontSize]);
+
+  const handleFileUpload = (file: File) => {
+    if (!file.name.endsWith('.org') && !file.name.endsWith('.txt')) {
+      alert('仅支持 .org 或 .txt 格式文件，请重新选择');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      alert('文件大小不能超过 5MB');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      setOrgText(e.target?.result as string);
+    };
+    reader.readAsText(file);
+  };
+
+  const handleDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      handleFileUpload(e.dataTransfer.files[0]);
+    }
+  }, []);
+
+  const copyToClipboard = async () => {
+    if (!previewRef.current) return;
+    
+    // Select the content
+    const selection = window.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(previewRef.current);
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+
+    try {
+      // Create HTML blob and plain text blob
+      const htmlContent = previewRef.current.innerHTML;
+      const textContent = previewRef.current.innerText;
+
+      const htmlBlob = new Blob([htmlContent], { type: 'text/html' });
+      const textBlob = new Blob([textContent], { type: 'text/plain' });
+
+      const data = [new ClipboardItem({
+        'text/html': htmlBlob,
+        'text/plain': textBlob
+      })];
+
+      await navigator.clipboard.write(data);
+      
+      setIsCopied(true);
+      setTimeout(() => setIsCopied(false), 2000);
+    } catch (err) {
+      console.error('Failed to copy: ', err);
+      // Fallback
+      document.execCommand('copy');
+      setIsCopied(true);
+      setTimeout(() => setIsCopied(false), 2000);
+    } finally {
+      selection?.removeAllRanges();
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#f5f5f4] text-[#0a0a0a] font-sans flex flex-col">
+      {/* Header */}
+      <header className="px-6 py-4 border-b border-black/10 bg-white flex items-center justify-between z-10 sticky top-0">
+        <div className="flex items-center space-x-2">
+          <div className="w-8 h-8 bg-black text-white flex items-center justify-center font-bold text-lg rounded-sm tracking-tighter">O</div>
+          <h1 className="font-semibold text-lg tracking-tight">Org2WeChat</h1>
+          <span className="text-xs font-mono uppercase bg-black/5 px-2 py-0.5 rounded text-black/50 ml-2">V1.0</span>
+        </div>
+        
+        <div className="flex items-center space-x-6">
+          <div className="flex items-center space-x-3">
+            <label className="text-xs uppercase tracking-widest text-black/50 font-semibold">主色调</label>
+            <input 
+              type="color" 
+              value={themeColor} 
+              onChange={(e) => setThemeColor(e.target.value)}
+              className="w-6 h-6 border-0 p-0 rounded cursor-pointer"
+            />
+          </div>
+          <div className="flex items-center space-x-3">
+            <label className="text-xs uppercase tracking-widest text-black/50 font-semibold">字号</label>
+            <select 
+              value={fontSize} 
+              onChange={(e) => setFontSize(e.target.value)}
+              className="text-sm border-b border-black/20 pb-1 bg-transparent pr-4 cursor-pointer focus:outline-none"
+            >
+              <option value="14px">14px</option>
+              <option value="15px">15px</option>
+              <option value="16px">16px</option>
+              <option value="17px">17px</option>
+            </select>
+          </div>
+          <button 
+            onClick={copyToClipboard}
+            disabled={!orgText}
+            className={`flex items-center space-x-2 px-5 py-2.5 rounded-full font-medium text-sm transition-all duration-200 ${
+              isCopied 
+                ? 'bg-green-600 text-white' 
+                : orgText 
+                  ? 'bg-black text-white hover:bg-black/80 shadow-[0_4px_12px_rgba(0,0,0,0.1)] hover:shadow-[0_6px_16px_rgba(0,0,0,0.15)] hover:-translate-y-0.5'
+                  : 'bg-black/5 text-black/30 cursor-not-allowed'
+            }`}
+          >
+            {isCopied ? <Check size={16} /> : <Copy size={16} />}
+            <span>{isCopied ? '复制成功' : '一键复制'}</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-1 overflow-hidden flex flex-col lg:flex-row relative">
+        {/* Left Pane - Editor / Upload */}
+        <section className="flex-1 border-r border-black/10 bg-white flex flex-col h-full overflow-hidden">
+          {!orgText ? (
+            <div 
+              className={`flex-1 flex flex-col items-center justify-center p-8 transition-colors duration-200 ${
+                isDragging ? 'bg-black/5 border-2 border-dashed border-black/30 m-4 rounded-xl' : ''
+              }`}
+              onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={handleDrop}
+            >
+               <input 
+                  type="file" 
+                  ref={fileInputRef} 
+                  onChange={(e) => e.target.files && handleFileUpload(e.target.files[0])} 
+                  accept=".org,.txt" 
+                  className="hidden" 
+                />
+               <div className="w-20 h-20 rounded-full bg-black/5 flex items-center justify-center mb-6">
+                 <UploadCloud size={32} className="text-black/40" />
+               </div>
+               <h2 className="text-xl font-semibold mb-2">拖拽文件或点击上传</h2>
+               <p className="text-black/50 text-sm mb-8 text-center max-w-sm">
+                 支持 .org 与 .txt 格式文件，体积最大 5MB。我们将为你提供自动化的排版转化。
+               </p>
+               <button 
+                  onClick={() => fileInputRef.current?.click()}
+                  className="px-6 py-3 rounded-full border border-black/10 hover:bg-black/5 transition font-medium text-sm flex items-center space-x-2"
+                >
+                  <FileText size={16} />
+                  <span>选择文件</span>
+               </button>
+               
+               <div className="mt-12 w-full max-w-md">
+                 <div className="flex items-center mb-4">
+                   <div className="h-px bg-black/10 flex-1"></div>
+                   <span className="px-4 text-xs tracking-widest uppercase font-semibold text-black/30">或者直接粘贴</span>
+                   <div className="h-px bg-black/10 flex-1"></div>
+                 </div>
+                 <textarea
+                   className="w-full h-32 p-4 rounded-xl border border-black/10 bg-black/[0.02] focus:bg-white focus:outline-none focus:ring-1 focus:ring-black/20 resize-none text-sm font-mono"
+                   placeholder="在这里粘贴 Org-mode 文本..."
+                   value={orgText}
+                   onChange={(e) => setOrgText(e.target.value)}
+                 />
+               </div>
+            </div>
+          ) : (
+            <div className="flex-1 flex flex-col h-full">
+              <div className="px-4 py-2 border-b border-black/5 flex justify-between items-center bg-black/[0.01]">
+                 <span className="text-xs font-mono uppercase text-black/40 tracking-wider">Editor // raw.org</span>
+                 <button 
+                    onClick={() => setOrgText('')} 
+                    className="text-xs text-black/40 hover:text-red-500 font-medium"
+                  >
+                    清空重置
+                 </button>
+              </div>
+              <textarea
+                className="flex-1 w-full p-6 focus:outline-none resize-none font-mono text-sm leading-relaxed text-black/80 bg-white"
+                value={orgText}
+                onChange={(e) => setOrgText(e.target.value)}
+                spellCheck={false}
+              />
+            </div>
+          )}
+        </section>
+
+        {/* Right Pane - Preview */}
+        <section className="flex-1 bg-[#f0f0f0] flex flex-col items-center overflow-y-auto relative py-12">
+          {isParsing && orgText.length > 50000 && (
+            <div className="absolute inset-0 bg-white/80 backdrop-blur-sm z-20 flex flex-col items-center justify-center">
+               <div className="w-12 h-12 rounded-full border-2 border-black/10 border-t-black animate-spin mb-4"></div>
+               <span className="text-sm font-medium tracking-wide">深度解析中...</span>
+            </div>
+          )}
+          
+          {/* Mobile Simulator Frame */}
+          <div className="w-full max-w-[480px] bg-white rounded-[2.5rem] shadow-2xl overflow-hidden border-[12px] border-white relative min-h-[800px]">
+             {/* Notch / Status Bar */}
+             <div className="h-10 w-full bg-white flex justify-center items-end pb-1 absolute top-0 z-10 rounded-t-3xl">
+               <div className="w-1/3 h-6 bg-black rounded-b-xl flex justify-center items-center">
+                 <div className="w-12 h-1.5 bg-white/20 rounded-full"></div>
+                 <div className="w-1.5 h-1.5 bg-white/20 rounded-full ml-2"></div>
+               </div>
+             </div>
+             
+             {/* Fake WeChat Header */}
+             <div className="h-16 pt-6 border-b border-black/5 flex items-center px-4 sticky top-0 bg-white/95 backdrop-blur z-0">
+               <div className="w-6 h-6 rounded-full bg-black/5 animate-pulse"></div>
+               <div className="ml-3 h-4 bg-black/5 rounded w-24 animate-pulse"></div>
+               <div className="ml-auto w-6 h-6 rounded-full bg-black/5 animate-pulse"></div>
+             </div>
+
+             {/* Content Area */}
+             <div className="flex-1 h-[calc(100%-4rem)] overflow-y-auto bg-white flex flex-col relative mask-image-bottom-fade">
+                {/* Fake WeChat Article Header & Meta */}
+                {htmlOutput && (
+                   <div className="px-5 pt-6 pb-4 bg-white select-none">
+                     <h1 className="text-[22px] font-bold leading-tight text-black mb-3">这里是文章主标题预览</h1>
+                     <div className="flex items-center text-[15px] text-black/40 space-x-2">
+                       <span className="text-[#576b95]">作者名</span>
+                       <span>今天</span>
+                     </div>
+                   </div>
+                )}
+                
+                <div className="px-5 pb-24 bg-white flex-1 relative">
+                  {htmlOutput ? (
+                    <div 
+                      ref={previewRef}
+                      className="wechat-richtext-container break-words"
+                      dangerouslySetInnerHTML={{ __html: htmlOutput }}
+                    />
+                  ) : (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center opacity-30 mt-[-100px]">
+                      <FileText size={48} className="mb-4 text-black/40" />
+                      <p className="text-sm text-center">实时预览区域<br/>自动应用微信公众号样式</p>
+                    </div>
+                  )}
+                </div>
+             </div>
+          </div>
+          
+        </section>
+      </main>
+    </div>
+  );
+}

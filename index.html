@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Org2WeChat Converter</title>
+    <script>
+      // Polyfill for matchMedia and addListener to prevent extension/iframe errors
+      const originalMatchMedia = window.matchMedia;
+      window.matchMedia = function (...args) {
+        let mql;
+        try {
+          mql = originalMatchMedia ? originalMatchMedia.apply(window, args) : null;
+        } catch (e) {
+          mql = null;
+        }
+        if (!mql) {
+          mql = {
+            matches: false,
+            media: args[0] || '',
+            onchange: null,
+            addListener: function() {},
+            removeListener: function() {},
+            addEventListener: function() {},
+            removeEventListener: function() {},
+            dispatchEvent: function() { return false; }
+          };
+        } else {
+          if (typeof mql.addListener !== 'function') {
+            mql.addListener = function (callback) {
+              mql.addEventListener?.('change', callback);
+            };
+          }
+          if (typeof mql.removeListener !== 'function') {
+            mql.removeListener = function (callback) {
+              mql.removeEventListener?.('change', callback);
+            };
+          }
+        }
+        return mql;
+      };
+
+      // Polyfill for chrome extensions that might break in iframe
+      try {
+        if (!window.chrome) window.chrome = {};
+        
+        try {
+          if (!window.chrome.runtime) window.chrome.runtime = {};
+          if (window.chrome.runtime) {
+            if (!window.chrome.runtime.onMessage) {
+              window.chrome.runtime.onMessage = {
+                addListener: function() {}, removeListener: function() {}, hasListener: function() { return false; }
+              };
+            }
+            if (!window.chrome.runtime.onConnect) {
+              window.chrome.runtime.onConnect = {
+                addListener: function() {}, removeListener: function() {}, hasListener: function() { return false; }
+              };
+            }
+            if (!window.chrome.runtime.onMessageExternal) {
+              window.chrome.runtime.onMessageExternal = {
+                addListener: function() {}, removeListener: function() {}, hasListener: function() { return false; }
+              };
+            }
+          }
+        } catch(e) {}
+        
+        try {
+          if (!window.chrome.storage) window.chrome.storage = {};
+          if (window.chrome.storage) {
+            if (!window.chrome.storage.sync) {
+              window.chrome.storage.sync = {
+                get: function(keys, cb) { if(cb) cb({}); },
+                set: function(items, cb) { if(cb) cb(); },
+                remove: function(keys, cb) { if(cb) cb(); },
+                clear: function(cb) { if(cb) cb(); }
+              };
+            }
+            if (!window.chrome.storage.local) {
+              window.chrome.storage.local = {
+                get: function(keys, cb) { if(cb) cb({}); },
+                set: function(items, cb) { if(cb) cb(); },
+                remove: function(keys, cb) { if(cb) cb(); },
+                clear: function(cb) { if(cb) cb(); }
+              };
+            }
+            if (!window.chrome.storage.onChanged) {
+              window.chrome.storage.onChanged = {
+                addListener: function() {}, removeListener: function() {}, hasListener: function() { return false; }
+              };
+            }
+          }
+        } catch(e) {}
+      } catch (e) {
+        console.warn('Could not polyfill chrome extensions properties', e);
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+

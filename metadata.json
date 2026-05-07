@@ -1,0 +1,6 @@
+{
+  "name": "Org2WeChat Converter",
+  "description": "Convert Org-mode text to WeChat Official Account compatible rich text format.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
