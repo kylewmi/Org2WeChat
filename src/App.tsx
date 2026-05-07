@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { UploadCloud, Copy, FileText, Check, Settings2, Download } from 'lucide-react';
 import { parseOrgToHtml } from './lib/orgParser';
+import { parseMarkdownToHtml } from './lib/mdParser';
 
 export default function App() {
   const [orgText, setOrgText] = useState<string>('');
@@ -8,6 +9,7 @@ export default function App() {
   const [isParsing, setIsParsing] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [parserMode, setParserMode] = useState<'org' | 'md'>('org');
   
   // Settings
   const [themeColor, setThemeColor] = useState('#1a1a1a');
@@ -19,17 +21,26 @@ export default function App() {
   useEffect(() => {
     setIsParsing(true);
     const timer = setTimeout(() => {
-      setHtmlOutput(parseOrgToHtml(orgText, { themeColor, fontSize }));
+      if (parserMode === 'md') {
+        setHtmlOutput(parseMarkdownToHtml(orgText, { themeColor, fontSize }));
+      } else {
+        setHtmlOutput(parseOrgToHtml(orgText, { themeColor, fontSize }));
+      }
       setIsParsing(false);
     }, 300); // Small debounce
     return () => clearTimeout(timer);
-  }, [orgText, themeColor, fontSize]);
+  }, [orgText, themeColor, fontSize, parserMode]);
 
   const handleFileUpload = (file: File) => {
-    if (!file.name.endsWith('.org') && !file.name.endsWith('.txt')) {
-      alert('仅支持 .org 或 .txt 格式文件，请重新选择');
+    if (file.name.endsWith('.md')) {
+      setParserMode('md');
+    } else if (file.name.endsWith('.org')) {
+      setParserMode('org');
+    } else if (!file.name.endsWith('.txt')) {
+      alert('仅支持 .org, .md 或 .txt 格式文件，请重新选择');
       return;
     }
+    
     if (file.size > 5 * 1024 * 1024) {
       alert('文件大小不能超过 5MB');
       return;
@@ -154,7 +165,7 @@ export default function App() {
                   type="file" 
                   ref={fileInputRef} 
                   onChange={(e) => e.target.files && handleFileUpload(e.target.files[0])} 
-                  accept=".org,.txt" 
+                  accept=".org,.txt,.md" 
                   className="hidden" 
                 />
                <div className="w-20 h-20 rounded-full bg-black/5 flex items-center justify-center mb-6">
@@ -162,7 +173,7 @@ export default function App() {
                </div>
                <h2 className="text-xl font-semibold mb-2">拖拽文件或点击上传</h2>
                <p className="text-black/50 text-sm mb-8 text-center max-w-sm">
-                 支持 .org 与 .txt 格式文件，体积最大 5MB。我们将为你提供自动化的排版转化。
+                 支持 .org, .md 与 .txt 格式文件，体积最大 5MB。我们将为你提供自动化的排版转化。
                </p>
                <button 
                   onClick={() => fileInputRef.current?.click()}
@@ -178,9 +189,25 @@ export default function App() {
                    <span className="px-4 text-xs tracking-widest uppercase font-semibold text-black/30">或者直接粘贴</span>
                    <div className="h-px bg-black/10 flex-1"></div>
                  </div>
+                 
+                 <div className="flex bg-black/5 rounded-lg p-1 mb-4 w-48 mx-auto">
+                   <button 
+                     onClick={() => setParserMode('org')}
+                     className={`flex-1 py-1.5 text-xs font-semibold rounded-md transition-colors ${parserMode === 'org' ? 'bg-white shadow-sm text-black' : 'text-black/50 hover:text-black'}`}
+                   >
+                     Org-mode
+                   </button>
+                   <button 
+                     onClick={() => setParserMode('md')}
+                     className={`flex-1 py-1.5 text-xs font-semibold rounded-md transition-colors ${parserMode === 'md' ? 'bg-white shadow-sm text-black' : 'text-black/50 hover:text-black'}`}
+                   >
+                     Markdown
+                   </button>
+                 </div>
+                 
                  <textarea
                    className="w-full h-32 p-4 rounded-xl border border-black/10 bg-black/[0.02] focus:bg-white focus:outline-none focus:ring-1 focus:ring-black/20 resize-none text-sm font-mono"
-                   placeholder="在这里粘贴 Org-mode 文本..."
+                   placeholder={`在这里粘贴 ${parserMode === 'md' ? 'Markdown' : 'Org-mode'} 文本...`}
                    value={orgText}
                    onChange={(e) => setOrgText(e.target.value)}
                  />
@@ -189,7 +216,23 @@ export default function App() {
           ) : (
             <div className="flex-1 flex flex-col h-full">
               <div className="px-4 py-2 border-b border-black/5 flex justify-between items-center bg-black/[0.01]">
-                 <span className="text-xs font-mono uppercase text-black/40 tracking-wider">Editor // raw.org</span>
+                 <div className="flex items-center space-x-4">
+                   <span className="text-xs font-mono uppercase text-black/40 tracking-wider">Editor</span>
+                   <div className="flex bg-black/5 rounded p-0.5">
+                     <button 
+                       onClick={() => setParserMode('org')}
+                       className={`px-3 py-1 text-[10px] font-semibold uppercase tracking-wider rounded-sm transition-colors ${parserMode === 'org' ? 'bg-white shadow-sm text-black' : 'text-black/50 hover:text-black'}`}
+                     >
+                       Org
+                     </button>
+                     <button 
+                       onClick={() => setParserMode('md')}
+                       className={`px-3 py-1 text-[10px] font-semibold uppercase tracking-wider rounded-sm transition-colors ${parserMode === 'md' ? 'bg-white shadow-sm text-black' : 'text-black/50 hover:text-black'}`}
+                     >
+                       MD
+                     </button>
+                   </div>
+                 </div>
                  <button 
                     onClick={() => setOrgText('')} 
                     className="text-xs text-black/40 hover:text-red-500 font-medium"
