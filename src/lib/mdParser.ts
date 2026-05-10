@@ -21,6 +21,7 @@ export function parseMarkdownToHtml(mdText: string, options: ParserOptions = {})
   
   const themeColor = options.themeColor || '#1a1a1a';
   const fontSize = options.fontSize || '16px';
+  const isX = options.outputPlatform === 'x';
 
   // Extend styles for markdown specifics
   const MD_WECHAT_STYLES = {
@@ -50,30 +51,39 @@ export function parseMarkdownToHtml(mdText: string, options: ParserOptions = {})
       return tokens.join('');
     };
 
+    // Replace formatting with inline styles (wechat) or raw tags (x)
+    const strongTag = isX ? `<strong>$3</strong>` : `<strong style="${WECHAT_STYLES.strong}">$3</strong>`;
+    const emTag = isX ? `<em>$3</em>` : `<em style="${WECHAT_STYLES.em}">$3</em>`;
+    const delTag = isX ? `<del>$2</del>` : `<del style="${WECHAT_STYLES.del}">$2</del>`;
+    const codeTag = isX ? `<code>$2</code>` : `<code style="padding: 2px 4px; border-radius: 4px; background-color: #f3f4f6; color: #d63384; font-family: Consolas, monospace; font-size: 0.9em; margin: 0 2px;">$2</code>`;
+    const imageLinkStyle = isX ? '' : ` style="${MD_WECHAT_STYLES.imageLink}"`;
+
     // Images: ![alt](url) -> render as placeholder
     // We match this before other things to avoid messing up the syntax inside
     processed = processed.replace(/!\[(.*?)\]\((.*?)\)/g, (match, alt, url) => {
+      if (isX) {
+        return `<div><p>🖼️ 图片占位: ${alt || '无'}</p><p><a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a></p></div>`;
+      }
       return `<div style="${MD_WECHAT_STYLES.imagePlaceholder}"><div>🖼️ 此处有一张图片需要回填</div><div style="margin-top: 8px; font-size: 12px;">描述: ${alt || '无'}</div><div style="margin-top: 4px; font-size: 12px; overflow: hidden; text-overflow: ellipsis;">链接: <a href="${url}" style="${MD_WECHAT_STYLES.imageLink}" target="_blank" rel="noopener noreferrer">${url}</a></div></div>`;
     });
     
     // Links: [text](url)
-    processed = processed.replace(/(?<!!)\[(.*?)\]\((.*?)\)/g, `<a href="$2" style="${MD_WECHAT_STYLES.imageLink}" target="_blank">$1</a>`);
+    processed = processed.replace(/(?<!!)\[(.*?)\]\((.*?)\)/g, `<a href="$2"${imageLinkStyle} target="_blank">$1</a>`);
 
     // Bold: **text** or __text__
-    processed = replaceOutsideHTML(processed, /(^|[^\w])(\*\*|__)([^\n]+?)\2(?=$|[^\w])/g, `$1<strong style="${WECHAT_STYLES.strong}">$3</strong>`);
+    processed = replaceOutsideHTML(processed, /(^|[^\w])(\*\*|__)([^\n]+?)\2(?=$|[^\w])/g, `$1${strongTag}`);
     
     // Italic: *text* or _text_
-    processed = replaceOutsideHTML(processed, /(^|[^\w])([*_])([^\n]+?)\2(?=$|[^\w])/g, `$1<em style="${WECHAT_STYLES.em}">$3</em>`);
+    processed = replaceOutsideHTML(processed, /(^|[^\w])([*_])([^\n]+?)\2(?=$|[^\w])/g, `$1${emTag}`);
     
     // Strikethrough: ~~text~~ (Using similar boundary logic to org-mode)
     const delRegex = /(^|[\s([{\u201c\u2018（《【‘“])~~([^\s\n~]+(?:[^\n~]*?[^\s\n~])?)~~(?=$|[\s.,;?!:\-)\]}\u201d\u2019，。！、？》】’”）])/g;
-    processed = replaceOutsideHTML(processed, delRegex, `$1<del style="${WECHAT_STYLES.del}">$2</del>`);
+    processed = replaceOutsideHTML(processed, delRegex, `$1${delTag}`);
     
     // Inline code: `text`
-    const inlineCodeStyle = `padding: 2px 4px; border-radius: 4px; background-color: #f3f4f6; color: #d63384; font-family: Consolas, monospace; font-size: 0.9em; margin: 0 2px;`;
-    processed = replaceOutsideHTML(processed, /(^|[^\w])\`([^\n`]+?)\`(?=$|[^\w])/g, `$1<code style="${inlineCodeStyle}">$2</code>`);
+    processed = replaceOutsideHTML(processed, /(^|[^\w])\`([^\n`]+?)\`(?=$|[^\w])/g, `$1${codeTag}`);
 
-    return processed.replace(/\n/g, '<br/>\n');
+    return isX ? processed : processed.replace(/\n/g, '<br/>\n');
   };
 
   const closeListToLevel = (level: number) => {
@@ -93,12 +103,18 @@ export function parseMarkdownToHtml(mdText: string, options: ParserOptions = {})
 
   const closeBlockquote = () => {
     if (inBlockquote) {
-      html += `<blockquote style="${WECHAT_STYLES.quote}">\n`;
+      if (isX) {
+        html += `<blockquote>\n`;
+      } else {
+        html += `<blockquote style="${WECHAT_STYLES.quote}">\n`;
+      }
+      
       const contentStr = blockquoteContent.join('\n');
       const paragraphs = contentStr.split(/\n\s*\n/);
       paragraphs.forEach(p => {
         if(p.trim()) {
-          html += `<p style="${WECHAT_STYLES.p.replace('var(--font-size, 16px)', fontSize)} margin-bottom: 0;">${processTypography(p.trim())}</p>\n`;
+          const pStyle = isX ? '' : ` style="${WECHAT_STYLES.p.replace('var(--font-size, 16px)', fontSize)} margin-bottom: 0;"`;
+          html += `<p${pStyle}>${processTypography(p.trim())}</p>\n`;
         }
       });
       html += `</blockquote>\n`;
@@ -109,16 +125,33 @@ export function parseMarkdownToHtml(mdText: string, options: ParserOptions = {})
 
   let paragraphBuffer: string[] = [];
 
+  const getStringWidth = (str: string) => {
+    let w = 0;
+    for (let i = 0; i < str.length; i++) {
+      w += str.charCodeAt(i) > 255 ? 2 : 1;
+    }
+    return w;
+  };
+
+  const padString = (str: string, length: number, align: string) => {
+    const w = getStringWidth(str);
+    const m = Math.max(0, length - w);
+    if (align === 'right') {
+      return ' '.repeat(m) + str;
+    } else if (align === 'center') {
+      const l = Math.floor(m / 2);
+      const r = m - l;
+      return ' '.repeat(l) + str + ' '.repeat(r);
+    } else {
+      return str + ' '.repeat(m);
+    }
+  };
+
   const flushTable = () => {
     if (!inTable || tableRows.length === 0) return;
     
-    html += `<section style="${MD_WECHAT_STYLES.tableWrapper}">\n`;
-    html += `<table style="${MD_WECHAT_STYLES.table}">\n`;
-    
-    // Check if there's a separator, which defines headers
-    let separatorIndex = tableRows.findIndex(row => row.isSeparator);
-    
     // Detect column alignments from markdown: |:---|:---:|---:|
+    let separatorIndex = tableRows.findIndex(row => row.isSeparator);
     let colAligns: string[] = [];
     if (separatorIndex !== -1) {
       tableRows[separatorIndex].cells.forEach((cell, i) => {
@@ -130,37 +163,62 @@ export function parseMarkdownToHtml(mdText: string, options: ParserOptions = {})
       });
     }
 
-    let hasHeader = separatorIndex > 0;
-    
-    if (hasHeader) {
-      html += `<thead>\n`;
-      for (let i = 0; i < separatorIndex; i++) {
-        html += `<tr>\n`;
-        tableRows[i].cells.forEach((cell, idx) => {
-          const align = colAligns[idx] || 'left';
-          html += `<th style="${MD_WECHAT_STYLES.th} text-align: ${align};">${processTypography(cell.trim())}</th>\n`;
-        });
-        html += `</tr>\n`;
+    if (isX) {
+      let filteredRows = tableRows.filter(row => row.isSeparator || row.cells.some(c => c.trim() !== ''));
+      let colWidths: number[] = [];
+      filteredRows.forEach(row => {
+        if (!row.isSeparator) {
+          row.cells.forEach((cell, i) => {
+            colWidths[i] = Math.max(colWidths[i] || 0, getStringWidth(cell.trim()));
+          });
+        }
+      });
+
+      html += `<pre><code>`;
+      filteredRows.forEach(row => {
+        if (row.isSeparator) {
+          html += colWidths.map(w => '-'.repeat(w + 2)).join('|') + '\n';
+        } else {
+          html += row.cells.map((cell, idx) => {
+            const align = colAligns[idx] || 'left';
+            return ' ' + padString(cell.trim(), colWidths[idx], align) + ' ';
+          }).join('|') + '\n';
+        }
+      });
+      html += `</code></pre>\n`;
+    } else {
+      html += `<section style="${MD_WECHAT_STYLES.tableWrapper}">\n`;
+      html += `<table style="${MD_WECHAT_STYLES.table}">\n`;
+      let hasHeader = separatorIndex > 0;
+      if (hasHeader) {
+        html += `<thead>\n`;
+        for (let i = 0; i < separatorIndex; i++) {
+          html += `<tr>\n`;
+          tableRows[i].cells.forEach((cell, idx) => {
+            const align = colAligns[idx] || 'left';
+            html += `<th style="${MD_WECHAT_STYLES.th} text-align: ${align};">${processTypography(cell.trim())}</th>\n`;
+          });
+          html += `</tr>\n`;
+        }
+        html += `</thead>\n`;
       }
-      html += `</thead>\n`;
-    }
-    
-    const startIndex = hasHeader ? separatorIndex + 1 : 0;
-    if (startIndex < tableRows.length) {
-      html += `<tbody>\n`;
-      for (let i = startIndex; i < tableRows.length; i++) {
-        if (tableRows[i].isSeparator) continue; // Skip extra separators
-        html += `<tr>\n`;
-        tableRows[i].cells.forEach((cell, idx) => {
-          const align = colAligns[idx] || 'left';
-          html += `<td style="${MD_WECHAT_STYLES.td} text-align: ${align};">${processTypography(cell.trim())}</td>\n`;
-        });
-        html += `</tr>\n`;
+      
+      const startIndex = hasHeader ? separatorIndex + 1 : 0;
+      if (startIndex < tableRows.length) {
+        html += `<tbody>\n`;
+        for (let i = startIndex; i < tableRows.length; i++) {
+          if (tableRows[i].isSeparator) continue; // Skip extra separators
+          html += `<tr>\n`;
+          tableRows[i].cells.forEach((cell, idx) => {
+            const align = colAligns[idx] || 'left';
+            html += `<td style="${MD_WECHAT_STYLES.td} text-align: ${align};">${processTypography(cell.trim())}</td>\n`;
+          });
+          html += `</tr>\n`;
+        }
+        html += `</tbody>\n`;
       }
-      html += `</tbody>\n`;
+      html += `</table>\n</section>\n`;
     }
-    
-    html += `</table>\n</section>\n`;
     
     inTable = false;
     tableRows = [];
@@ -168,8 +226,14 @@ export function parseMarkdownToHtml(mdText: string, options: ParserOptions = {})
 
   const flushParagraph = () => {
     if (paragraphBuffer.length > 0) {
-      const pText = paragraphBuffer.join('\n');
-      html += `<p style="${WECHAT_STYLES.p.replace('var(--font-size, 16px)', fontSize)}">${processTypography(pText)}</p>\n`;
+      const pText = paragraphBuffer.join(isX ? '\n' : '\n');
+      const textHtml = processTypography(pText);
+      const styleAttr = isX ? '' : ` style="${WECHAT_STYLES.p.replace('var(--font-size, 16px)', fontSize)}"`;
+      if (isX) {
+         html += `<p>${textHtml.replace(/\n/g, '<br/>\n')}</p>\n`;
+      } else {
+         html += `<p${styleAttr}>${textHtml}</p>\n`;
+      }
       paragraphBuffer = [];
     }
   };
@@ -237,7 +301,15 @@ export function parseMarkdownToHtml(mdText: string, options: ParserOptions = {})
       
       const tag = level <= 3 ? `h${level}` : 'h3';
       
-      html += `<${tag} style="${style}">${content}</${tag}>\n`;
+      if (isX) {
+        if (level > 2) {
+          html += `<p><strong>${content}</strong></p>\n`;
+        } else {
+          html += `<h${level}>${content}</h${level}>\n`;
+        }
+      } else {
+        html += `<${tag} style="${style}">${content}</${tag}>\n`;
+      }
       continue;
     }
 
@@ -256,14 +328,22 @@ export function parseMarkdownToHtml(mdText: string, options: ParserOptions = {})
         inList = true;
         listType = currentListType;
         listStack.push({ type: currentListType, indent });
-        const listStyle = currentListType === 'ul' ? WECHAT_STYLES.ul : WECHAT_STYLES.ol;
-        html += `<${currentListType} style="${listStyle}">\n`;
+        if (isX) {
+          html += `<${currentListType}>\n`;
+        } else {
+          const listStyle = currentListType === 'ul' ? WECHAT_STYLES.ul : WECHAT_STYLES.ol;
+          html += `<${currentListType} style="${listStyle}">\n`;
+        }
       } else if (indent < listStack[listStack.length - 1].indent) {
         // Close lists until we match the indent
         closeListToLevel(indent + 1); // keep the one that matches this indent or lower
       }
       
-      html += `  <li style="${WECHAT_STYLES.li.replace('var(--font-size, 16px)', fontSize)}">${content}</li>\n`;
+      if (isX) {
+        html += `  <li>${content}</li>\n`;
+      } else {
+        html += `  <li style="${WECHAT_STYLES.li.replace('var(--font-size, 16px)', fontSize)}">${content}</li>\n`;
+      }
       continue;
     }
 
@@ -272,7 +352,11 @@ export function parseMarkdownToHtml(mdText: string, options: ParserOptions = {})
       flushParagraph();
       closeAllLists();
       flushTable();
-      html += `<hr style="border: none; border-top: 1px solid #eaeaea; margin: 2em 0;" />\n`;
+      if (isX) {
+        html += `<hr />\n`;
+      } else {
+        html += `<hr style="border: none; border-top: 1px solid #eaeaea; margin: 2em 0;" />\n`;
+      }
       continue;
     }
 
@@ -321,8 +405,15 @@ export function parseMarkdownToHtml(mdText: string, options: ParserOptions = {})
   closeBlockquote();
   flushTable();
   if (inCodeBlock) {
-    html += `<pre style="${WECHAT_STYLES.pre}"><code style="${WECHAT_STYLES.code}">${codeBlockContent.join('\n').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</code></pre>\n`;
+    if (isX) {
+      html += `<pre><code>${codeBlockContent.join('\n').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</code></pre>\n`;
+    } else {
+      html += `<pre style="${WECHAT_STYLES.pre}"><code style="${WECHAT_STYLES.code}">${codeBlockContent.join('\n').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</code></pre>\n`;
+    }
   }
 
+  if (isX) {
+    return html;
+  }
   return `<section style="max-width: 100%; box-sizing: border-box; overflow-wrap: break-word;">${html}</section>`;
 }

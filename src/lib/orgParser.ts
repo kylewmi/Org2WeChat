@@ -20,6 +20,7 @@ export function parseOrgToHtml(orgText: string, options: ParserOptions = {}): st
   
   const themeColor = options.themeColor || '#1a1a1a';
   const fontSize = options.fontSize || '16px';
+  const isX = options.outputPlatform === 'x';
   
   const processTypography = (text: string) => {
     // Escape HTML first to prevent XSS and to avoid user HTML breaking our regex logic
@@ -50,24 +51,29 @@ export function parseOrgToHtml(orgText: string, options: ParserOptions = {}): st
     // Process markdown-style and org-style formatting
     // Use (^|[^\w]) equivalent to (?<=^|[^\w]) but compatible with older browsers
     
+    const strongTag = isX ? `<strong>$2</strong>` : `<strong style="${WECHAT_STYLES.strong}">$2</strong>`;
+    const emTag = isX ? `<em>$2</em>` : `<em style="${WECHAT_STYLES.em}">$2</em>`;
+    const delTag = isX ? `<del>$2</del>` : `<del style="${WECHAT_STYLES.del}">$2</del>`;
+    const uTag = isX ? `<u>$2</u>` : `<u style="text-decoration: underline;">$2</u>`;
+    const codeTag = isX ? `<code>$2</code>` : `<code style="padding: 2px 4px; border-radius: 4px; background-color: #f3f4f6; color: #d63384; font-family: Consolas, monospace; font-size: 0.9em; margin: 0 2px;">$2</code>`;
+
     // Bold: **text**
-    processed = replaceOutsideHTML(processed, /(^|[^\w])\*\*([^\n]+?)\*\*(?=$|[^\w])/g, `$1<strong style="${WECHAT_STYLES.strong}">$2</strong>`);
+    processed = replaceOutsideHTML(processed, /(^|[^\w])\*\*([^\n]+?)\*\*(?=$|[^\w])/g, `$1${strongTag}`);
     // Bold: *text*
-    processed = replaceOutsideHTML(processed, /(^|[^\w])\*([^\n*]+?)\*(?=$|[^\w])/g, `$1<strong style="${WECHAT_STYLES.strong}">$2</strong>`);
+    processed = replaceOutsideHTML(processed, /(^|[^\w])\*([^\n*]+?)\*(?=$|[^\w])/g, `$1${strongTag}`);
     // Italic: /text/
-    processed = replaceOutsideHTML(processed, /(^|[^\w])\/([^\n/]+?)\/(?=$|[^\w])/g, `$1<em style="${WECHAT_STYLES.em}">$2</em>`);
+    processed = replaceOutsideHTML(processed, /(^|[^\w])\/([^\n/]+?)\/(?=$|[^\w])/g, `$1${emTag}`);
     // Strikethrough: +text+ (Strict space boundaries: must have space/punctuation on outside, no spaces on inside ends)
     const delRegex = /(^|[\s([{\u201c\u2018（《【‘“])\+([^\s\n+]+(?:[^\n+]*?[^\s\n+])?)\+(?=$|[\s.,;?!:\-)\]}\u201d\u2019，。！、？》】’”）])/g;
-    processed = replaceOutsideHTML(processed, delRegex, `$1<del style="${WECHAT_STYLES.del}">$2</del>`);
+    processed = replaceOutsideHTML(processed, delRegex, `$1${delTag}`);
     // Underline: _text_
-    processed = replaceOutsideHTML(processed, /(^|[^\w])_([^\n_]+?)_(?=$|[^\w])/g, `$1<u style="text-decoration: underline;">$2</u>`);
+    processed = replaceOutsideHTML(processed, /(^|[^\w])_([^\n_]+?)_(?=$|[^\w])/g, `$1${uTag}`);
     // Code verbatim: =text=
-    const inlineCodeStyle = `padding: 2px 4px; border-radius: 4px; background-color: #f3f4f6; color: #d63384; font-family: Consolas, monospace; font-size: 0.9em; margin: 0 2px;`;
-    processed = replaceOutsideHTML(processed, /(^|[^\w])=([^\n=]+?)=(?=$|[^\w])/g, `$1<code style="${inlineCodeStyle}">$2</code>`);
+    processed = replaceOutsideHTML(processed, /(^|[^\w])=([^\n=]+?)=(?=$|[^\w])/g, `$1${codeTag}`);
     // Code verbatim: ~text~
-    processed = replaceOutsideHTML(processed, /(^|[^\w])~([^\n~]+?)~(?=$|[^\w])/g, `$1<code style="${inlineCodeStyle}">$2</code>`);
+    processed = replaceOutsideHTML(processed, /(^|[^\w])~([^\n~]+?)~(?=$|[^\w])/g, `$1${codeTag}`);
     
-    return processed.replace(/\n/g, '<br/>\n');
+    return isX ? processed : processed.replace(/\n/g, '<br/>\n');
   };
   
   const closeList = () => {
@@ -81,17 +87,20 @@ export function parseOrgToHtml(orgText: string, options: ParserOptions = {}): st
   const closeBlock = () => {
      if (inBlock) {
         if (blockType === 'QUOTE') {
-          html += `<blockquote style="${WECHAT_STYLES.quote}">\n`;
+          html += isX ? `<blockquote>\n` : `<blockquote style="${WECHAT_STYLES.quote}">\n`;
           const contentStr = blockContent.join('\n');
           const paragraphs = contentStr.split(/\n\s*\n/);
           paragraphs.forEach(p => {
              if(p.trim()) {
-                html += `<p style="${WECHAT_STYLES.p.replace('var(--font-size, 16px)', fontSize)} margin-bottom: 0;">${processTypography(p.trim())}</p>\n`;
+                const pStyle = isX ? '' : ` style="${WECHAT_STYLES.p.replace('var(--font-size, 16px)', fontSize)} margin-bottom: 0;"`;
+                html += `<p${pStyle}>${processTypography(p.trim())}</p>\n`;
              }
           });
           html += `</blockquote>\n`;
        } else if (blockType === 'SRC' || blockType === 'EXAMPLE') {
-          html += `<pre style="${WECHAT_STYLES.pre}"><code style="${WECHAT_STYLES.code}">${blockContent.join('\n').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</code></pre>\n`;
+          const preStyle = isX ? '' : ` style="${WECHAT_STYLES.pre}"`;
+          const codeStyle = isX ? '' : ` style="${WECHAT_STYLES.code}"`;
+          html += `<pre${preStyle}><code${codeStyle}>${blockContent.join('\n').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</code></pre>\n`;
        }
        inBlock = false;
        blockType = '';
@@ -101,11 +110,30 @@ export function parseOrgToHtml(orgText: string, options: ParserOptions = {}): st
 
   let paragraphBuffer: string[] = [];
 
+  const getStringWidth = (str: string) => {
+    let w = 0;
+    for (let i = 0; i < str.length; i++) {
+        w += str.charCodeAt(i) > 255 ? 2 : 1;
+    }
+    return w;
+  };
+
+  const padString = (str: string, length: number, align: string) => {
+    const w = getStringWidth(str);
+    const m = Math.max(0, length - w);
+    if (align === 'right') {
+        return ' '.repeat(m) + str;
+    } else if (align === 'center') {
+        const l = Math.floor(m / 2);
+        const r = m - l;
+        return ' '.repeat(l) + str + ' '.repeat(r);
+    } else {
+        return str + ' '.repeat(m);
+    }
+  };
+
   const flushTable = () => {
     if (!inTable || tableRows.length === 0) return;
-    
-    html += `<section style="${WECHAT_STYLES.tableWrapper}">\n`;
-    html += `<table style="${WECHAT_STYLES.table}">\n`;
     
     // Check if there's a separator, which defines headers
     let separatorIndex = tableRows.findIndex(row => row.isSeparator);
@@ -136,35 +164,70 @@ export function parseOrgToHtml(orgText: string, options: ParserOptions = {}): st
     separatorIndex = filteredRows.findIndex(row => row.isSeparator);
     let hasHeader = separatorIndex > 0;
     
-    if (hasHeader) {
-      html += `<thead>\n`;
-      for (let i = 0; i < separatorIndex; i++) {
-        html += `<tr>\n`;
-        filteredRows[i].cells.forEach((cell, idx) => {
-          const align = colAligns[idx] || 'left';
-          html += `<th style="${WECHAT_STYLES.th} text-align: ${align};">${processTypography(cell.trim())}</th>\n`;
-        });
-        html += `</tr>\n`;
+    if (isX) {
+      // Monospaced text table format for X
+      let colWidths: number[] = [];
+      filteredRows.forEach(row => {
+        if (!row.isSeparator) {
+          row.cells.forEach((cell, i) => {
+            colWidths[i] = Math.max(colWidths[i] || 0, getStringWidth(cell.trim()));
+          });
+        }
+      });
+
+      html += `<pre><code>`;
+      if (hasHeader) {
+        for (let i = 0; i < separatorIndex; i++) {
+          html += filteredRows[i].cells.map((cell, idx) => {
+             const align = colAligns[idx] || 'left';
+             return padString(cell.trim(), colWidths[idx], align);
+          }).join(' | ') + '\n';
+        }
+        html += colWidths.map(w => '-'.repeat(w)).join('-+-') + '\n';
       }
-      html += `</thead>\n`;
-    }
-    
-    const startIndex = hasHeader ? separatorIndex + 1 : 0;
-    if (startIndex < filteredRows.length) {
-      html += `<tbody>\n`;
+      const startIndex = hasHeader ? separatorIndex + 1 : 0;
       for (let i = startIndex; i < filteredRows.length; i++) {
-        if (filteredRows[i].isSeparator) continue; // Skip any extra separators
-        html += `<tr>\n`;
-        filteredRows[i].cells.forEach((cell, idx) => {
-          const align = colAligns[idx] || 'left';
-          html += `<td style="${WECHAT_STYLES.td} text-align: ${align};">${processTypography(cell.trim())}</td>\n`;
-        });
-        html += `</tr>\n`;
+         if (filteredRows[i].isSeparator) continue;
+         html += filteredRows[i].cells.map((cell, idx) => {
+            const align = colAligns[idx] || 'left';
+            return padString(cell.trim(), colWidths[idx], align);
+         }).join(' | ') + '\n';
       }
-      html += `</tbody>\n`;
+      html += `</code></pre>\n`;
+    } else {
+      // HTML format for WeChat
+      html += `<section style="${WECHAT_STYLES.tableWrapper}">\n`;
+      html += `<table style="${WECHAT_STYLES.table}">\n`;
+      if (hasHeader) {
+        html += `<thead>\n`;
+        for (let i = 0; i < separatorIndex; i++) {
+          html += `<tr>\n`;
+          filteredRows[i].cells.forEach((cell, idx) => {
+            const align = colAligns[idx] || 'left';
+            html += `<th style="${WECHAT_STYLES.th} text-align: ${align};">${processTypography(cell.trim())}</th>\n`;
+          });
+          html += `</tr>\n`;
+        }
+        html += `</thead>\n`;
+      }
+      
+      const startIndex = hasHeader ? separatorIndex + 1 : 0;
+      if (startIndex < filteredRows.length) {
+        html += `<tbody>\n`;
+        for (let i = startIndex; i < filteredRows.length; i++) {
+          if (filteredRows[i].isSeparator) continue; // Skip any extra separators
+          html += `<tr>\n`;
+          filteredRows[i].cells.forEach((cell, idx) => {
+            const align = colAligns[idx] || 'left';
+            html += `<td style="${WECHAT_STYLES.td} text-align: ${align};">${processTypography(cell.trim())}</td>\n`;
+          });
+          html += `</tr>\n`;
+        }
+        html += `</tbody>\n`;
+      }
+      
+      html += `</table>\n</section>\n`;
     }
-    
-    html += `</table>\n</section>\n`;
     
     inTable = false;
     tableRows = [];
@@ -172,8 +235,9 @@ export function parseOrgToHtml(orgText: string, options: ParserOptions = {}): st
 
   const flushParagraph = () => {
     if (paragraphBuffer.length > 0) {
-      const pText = paragraphBuffer.join('\n');
-      html += `<p style="${WECHAT_STYLES.p.replace('var(--font-size, 16px)', fontSize)}">${processTypography(pText)}</p>\n`;
+      const pText = paragraphBuffer.join(isX ? '\n' : '\n');
+      const styleAttr = isX ? '' : ` style="${WECHAT_STYLES.p.replace('var(--font-size, 16px)', fontSize)}"`;
+      html += `<p${styleAttr}>${processTypography(pText)}</p>\n`;
       paragraphBuffer = [];
     }
   };
@@ -218,13 +282,22 @@ export function parseOrgToHtml(orgText: string, options: ParserOptions = {}): st
       const content = processTypography(headingMatch[2]);
       
       let style = '';
-      if (level === 1) style = WECHAT_STYLES.h1;
-      else if (level === 2) style = WECHAT_STYLES.h2.replace('var(--theme-color, #1a1a1a)', themeColor);
-      else style = WECHAT_STYLES.h3;
-      
-      const tag = level <= 3 ? `h${level}` : 'h3';
-      
-      html += `<${tag} style="${style}">${content}</${tag}>\n`;
+      if (!isX) {
+        if (level === 1) style = ` style="${WECHAT_STYLES.h1}"`;
+        else if (level === 2) style = ` style="${WECHAT_STYLES.h2.replace('var(--theme-color, #1a1a1a)', themeColor)}"`;
+        else style = ` style="${WECHAT_STYLES.h3}"`;
+        
+        const tag = level <= 3 ? `h${level}` : 'h3';
+        html += `<${tag}${style}>${content}</${tag}>\n`;
+      } else {
+        if (level === 1) {
+            html += `<h1>${content}</h1>\n`;
+        } else if (level === 2) {
+            html += `<h2>${content}</h2>\n`;
+        } else {
+            html += `<p><strong>${content}</strong></p>\n`;
+        }
+      }
       continue;
     }
 
@@ -241,17 +314,18 @@ export function parseOrgToHtml(orgText: string, options: ParserOptions = {}): st
       if (!inList) {
         inList = true;
         listType = currentListType;
-        const listStyle = currentListType === 'ul' ? WECHAT_STYLES.ul : WECHAT_STYLES.ol;
-        html += `<${currentListType} style="${listStyle}">\n`;
+        const listStyle = isX ? '' : ` style="${currentListType === 'ul' ? WECHAT_STYLES.ul : WECHAT_STYLES.ol}"`;
+        html += `<${currentListType}${listStyle}>\n`;
       } else if (listType !== currentListType) {
         closeList();
         inList = true;
         listType = currentListType;
-        const listStyle = currentListType === 'ul' ? WECHAT_STYLES.ul : WECHAT_STYLES.ol;
-        html += `<${currentListType} style="${listStyle}">\n`;
+        const listStyle = isX ? '' : ` style="${currentListType === 'ul' ? WECHAT_STYLES.ul : WECHAT_STYLES.ol}"`;
+        html += `<${currentListType}${listStyle}>\n`;
       }
       
-      html += `  <li style="${WECHAT_STYLES.li.replace('var(--font-size, 16px)', fontSize)}">${content}</li>\n`;
+      const liStyle = isX ? '' : ` style="${WECHAT_STYLES.li.replace('var(--font-size, 16px)', fontSize)}"`;
+      html += `  <li${liStyle}>${content}</li>\n`;
       continue;
     }
 
@@ -297,5 +371,8 @@ export function parseOrgToHtml(orgText: string, options: ParserOptions = {}): st
   closeBlock();
 
   // Wrap the entire output in a container that WeChat will respect
+  if (isX) {
+    return html;
+  }
   return `<section style="max-width: 100%; box-sizing: border-box; overflow-wrap: break-word;">${html}</section>`;
 }

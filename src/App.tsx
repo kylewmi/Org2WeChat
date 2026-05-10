@@ -10,6 +10,7 @@ export default function App() {
   const [isCopied, setIsCopied] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [parserMode, setParserMode] = useState<'org' | 'md'>('org');
+  const [outputPlatform, setOutputPlatform] = useState<'wechat' | 'x'>('wechat');
   
   // Settings
   const [themeColor, setThemeColor] = useState('#1a1a1a');
@@ -22,14 +23,14 @@ export default function App() {
     setIsParsing(true);
     const timer = setTimeout(() => {
       if (parserMode === 'md') {
-        setHtmlOutput(parseMarkdownToHtml(orgText, { themeColor, fontSize }));
+        setHtmlOutput(parseMarkdownToHtml(orgText, { themeColor, fontSize, outputPlatform }));
       } else {
-        setHtmlOutput(parseOrgToHtml(orgText, { themeColor, fontSize }));
+        setHtmlOutput(parseOrgToHtml(orgText, { themeColor, fontSize, outputPlatform }));
       }
       setIsParsing(false);
     }, 300); // Small debounce
     return () => clearTimeout(timer);
-  }, [orgText, themeColor, fontSize, parserMode]);
+  }, [orgText, themeColor, fontSize, parserMode, outputPlatform]);
 
   const handleFileUpload = (file: File) => {
     if (file.name.endsWith('.md')) {
@@ -109,21 +110,41 @@ export default function App() {
         </div>
         
         <div className="flex items-center space-x-6">
-          <div className="flex items-center space-x-3">
+          <div className="flex bg-black/5 p-1 rounded-full items-center mr-2">
+            <button
+               onClick={() => setOutputPlatform('wechat')}
+               className={`px-4 py-1.5 rounded-full text-xs font-semibold tracking-wider transition-all duration-200 ${outputPlatform === 'wechat' ? 'bg-white shadow-sm text-black' : 'text-black/50 hover:text-black'}`}
+            >
+               WeChat
+            </button>
+            <button
+               onClick={() => setOutputPlatform('x')}
+               className={`px-4 py-1.5 rounded-full text-xs font-semibold tracking-wider transition-all duration-200 ${outputPlatform === 'x' ? 'bg-white shadow-sm text-black' : 'text-black/50 hover:text-black'}`}
+            >
+               X Articles
+            </button>
+          </div>
+          <div className={`flex items-center space-x-3 transition-opacity ${outputPlatform === 'x' ? 'opacity-30 pointer-events-none' : ''}`}>
             <label className="text-xs uppercase tracking-widest text-black/50 font-semibold">主色调</label>
             <input 
               type="color" 
               value={themeColor} 
-              onChange={(e) => setThemeColor(e.target.value)}
+              onChange={(e) => {
+                if (outputPlatform === 'wechat') setThemeColor(e.target.value);
+              }}
               className="w-6 h-6 border-0 p-0 rounded cursor-pointer"
+              disabled={outputPlatform === 'x'}
             />
           </div>
-          <div className="flex items-center space-x-3">
+          <div className={`flex items-center space-x-3 transition-opacity ${outputPlatform === 'x' ? 'opacity-30 pointer-events-none' : ''}`}>
             <label className="text-xs uppercase tracking-widest text-black/50 font-semibold">字号</label>
             <select 
               value={fontSize} 
-              onChange={(e) => setFontSize(e.target.value)}
+              onChange={(e) => {
+                if (outputPlatform === 'wechat') setFontSize(e.target.value);
+              }}
               className="text-sm border-b border-black/20 pb-1 bg-transparent pr-4 cursor-pointer focus:outline-none"
+              disabled={outputPlatform === 'x'}
             >
               <option value="14px">14px</option>
               <option value="15px">15px</option>
@@ -279,7 +300,7 @@ export default function App() {
              {/* Content Area */}
              <div className="flex-1 h-[calc(100%-4rem)] overflow-y-auto bg-white flex flex-col relative mask-image-bottom-fade">
                 {/* Fake WeChat Article Header & Meta */}
-                {htmlOutput && (
+                {htmlOutput && outputPlatform === 'wechat' && (
                    <div className="px-5 pt-6 pb-4 bg-white select-none">
                      <h1 className="text-[22px] font-bold leading-tight text-black mb-3">这里是文章主标题预览</h1>
                      <div className="flex items-center text-[15px] text-black/40 space-x-2">
@@ -288,18 +309,27 @@ export default function App() {
                      </div>
                    </div>
                 )}
+                {htmlOutput && outputPlatform === 'x' && (
+                   <div className="px-5 pt-8 pb-4 bg-white select-none border-b border-black/5 mb-4">
+                     <div className="w-12 h-12 rounded-full bg-black/5 mb-3"></div>
+                     <h1 className="text-2xl font-bold leading-tight text-black mb-1">X Articles Preview</h1>
+                     <div className="flex items-center text-sm text-black/40">
+                       <span>@AuthorName · Just now</span>
+                     </div>
+                   </div>
+                )}
                 
                 <div className="px-5 pb-24 bg-white flex-1 relative">
                   {htmlOutput ? (
                     <div 
                       ref={previewRef}
-                      className="wechat-richtext-container break-words"
+                      className={`break-words ${outputPlatform === 'wechat' ? 'wechat-richtext-container' : 'x-articles-container max-w-none text-black'}`}
                       dangerouslySetInnerHTML={{ __html: htmlOutput }}
                     />
                   ) : (
                     <div className="absolute inset-0 flex flex-col items-center justify-center opacity-30 mt-[-100px]">
                       <FileText size={48} className="mb-4 text-black/40" />
-                      <p className="text-sm text-center">实时预览区域<br/>自动应用微信公众号样式</p>
+                      <p className="text-sm text-center">实时预览区域<br/>{outputPlatform === 'wechat' ? '自动应用微信公众号样式' : '纯净语义化排版，适合 X 长文'}</p>
                     </div>
                   )}
                 </div>
