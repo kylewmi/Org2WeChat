@@ -14,6 +14,7 @@ export function parseOrgToHtml(orgText: string, options: ParserOptions = {}): st
   
   let inList = false;
   let listType = ''; // 'ul' or 'ol'
+  let listCounter = 0;
   
   let inTable = false;
   let tableRows: { isSeparator: boolean, cells: string[] }[] = [];
@@ -73,12 +74,14 @@ export function parseOrgToHtml(orgText: string, options: ParserOptions = {}): st
     // Code verbatim: ~text~
     processed = replaceOutsideHTML(processed, /(^|[^\w])~([^\n~]+?)~(?=$|[^\w])/g, `$1${codeTag}`);
     
-    return isX ? processed : processed.replace(/\n/g, '<br/>\n');
+    return isX ? processed : processed.replace(/\n/g, '<br/>');
   };
   
   const closeList = () => {
     if (inList) {
-      html += `</${listType}>\n`;
+      if (isX) {
+        html += `</${listType}>\n`;
+      }
       inList = false;
       listType = '';
     }
@@ -314,18 +317,45 @@ export function parseOrgToHtml(orgText: string, options: ParserOptions = {}): st
       if (!inList) {
         inList = true;
         listType = currentListType;
-        const listStyle = isX ? '' : ` style="${currentListType === 'ul' ? WECHAT_STYLES.ul : WECHAT_STYLES.ol}"`;
-        html += `<${currentListType}${listStyle}>\n`;
+        const parsedMarker = parseInt(ulMatch ? '' : (olMatch ? olMatch[2] : ''), 10);
+        listCounter = !isNaN(parsedMarker) ? Math.max(1, parsedMarker) : 1;
+        if (isX) {
+          html += `<${currentListType}>\n`;
+        }
       } else if (listType !== currentListType) {
-        closeList();
+        if (isX) {
+          html += `</${listType}>\n`;
+        }
         inList = true;
         listType = currentListType;
-        const listStyle = isX ? '' : ` style="${currentListType === 'ul' ? WECHAT_STYLES.ul : WECHAT_STYLES.ol}"`;
-        html += `<${currentListType}${listStyle}>\n`;
+        const parsedMarker = parseInt(ulMatch ? '' : (olMatch ? olMatch[2] : ''), 10);
+        listCounter = !isNaN(parsedMarker) ? Math.max(1, parsedMarker) : 1;
+        if (isX) {
+          html += `<${currentListType}>\n`;
+        }
       }
       
-      const liStyle = isX ? '' : ` style="${WECHAT_STYLES.li.replace('var(--font-size, 16px)', fontSize)}"`;
-      html += `  <li${liStyle}>${content}</li>\n`;
+      let prefix = '';
+      if (!isX) {
+        if (listType === 'ol') {
+          prefix = `${listCounter++}. `;
+        } else {
+          prefix = `• `;
+        }
+      }
+
+      if (isX) {
+        html += `  <li>${content}</li>\n`;
+      } else {
+        const itemMarginLeft = 2; // Flat depth
+        const fontSizeReplaced = WECHAT_STYLES.p.replace('var(--font-size, 16px)', fontSize);
+        const flexStyle = `display: flex; margin-bottom: 0.8em; margin-left: ${itemMarginLeft}em; font-size: ${fontSize}; line-height: 1.75; color: #3f3f3f;`;
+        
+        html += `<p style="${flexStyle}">`;
+        html += `<span style="min-width: 1.5em; flex-shrink: 0;">${prefix}</span>`;
+        html += `<span>${content}</span>`;
+        html += `</p>\n`;
+      }
       continue;
     }
 

@@ -14,7 +14,7 @@ export function parseMarkdownToHtml(mdText: string, options: ParserOptions = {})
   let inList = false;
   let listType = ''; // 'ul' or 'ol'
   let listIndentLevel = 0; // for simple nested lists, we'll track spaces
-  let listStack: { type: string, indent: number }[] = [];
+  let listStack: { type: string, indent: number, counter: number }[] = [];
   
   let inTable = false;
   let tableRows: { isSeparator: boolean, cells: string[] }[] = [];
@@ -83,13 +83,15 @@ export function parseMarkdownToHtml(mdText: string, options: ParserOptions = {})
     // Inline code: `text`
     processed = replaceOutsideHTML(processed, /(^|[^\w])\`([^\n`]+?)\`(?=$|[^\w])/g, `$1${codeTag}`);
 
-    return isX ? processed : processed.replace(/\n/g, '<br/>\n');
+    return isX ? processed : processed.replace(/\n/g, '<br/>');
   };
 
   const closeListToLevel = (level: number) => {
     while (listStack.length > 0 && listStack[listStack.length - 1].indent >= level) {
       const { type } = listStack.pop()!;
-      html += `</${type}>\n`;
+      if (isX) {
+        html += `</${type}>\n`;
+      }
     }
     if (listStack.length === 0) {
       inList = false;
@@ -226,13 +228,13 @@ export function parseMarkdownToHtml(mdText: string, options: ParserOptions = {})
 
   const flushParagraph = () => {
     if (paragraphBuffer.length > 0) {
-      const pText = paragraphBuffer.join(isX ? '\n' : '\n');
+      const pText = paragraphBuffer.join(isX ? '\n' : '<br/>');
       const textHtml = processTypography(pText);
       const styleAttr = isX ? '' : ` style="${WECHAT_STYLES.p.replace('var(--font-size, 16px)', fontSize)}"`;
       if (isX) {
-         html += `<p>${textHtml.replace(/\n/g, '<br/>\n')}</p>\n`;
+         html += `<p>${textHtml.replace(/\n/g, '<br/>')}</p>`;
       } else {
-         html += `<p${styleAttr}>${textHtml}</p>\n`;
+         html += `<p${styleAttr}>${textHtml}</p>`;
       }
       paragraphBuffer = [];
     }
@@ -327,22 +329,42 @@ export function parseMarkdownToHtml(mdText: string, options: ParserOptions = {})
         // New nested list
         inList = true;
         listType = currentListType;
-        listStack.push({ type: currentListType, indent });
+        const parsedMarker = parseInt(marker, 10);
+        const startCounter = !isNaN(parsedMarker) ? Math.max(1, parsedMarker) : 1;
+        listStack.push({ type: currentListType, indent, counter: startCounter });
         if (isX) {
           html += `<${currentListType}>\n`;
-        } else {
-          const listStyle = currentListType === 'ul' ? WECHAT_STYLES.ul : WECHAT_STYLES.ol;
-          html += `<${currentListType} style="${listStyle}">\n`;
         }
       } else if (indent < listStack[listStack.length - 1].indent) {
         // Close lists until we match the indent
         closeListToLevel(indent + 1); // keep the one that matches this indent or lower
       }
       
+      let prefix = '';
+      if (!isX && listStack.length > 0) {
+        const top = listStack[listStack.length - 1];
+        if (top.type === 'ol') {
+          prefix = `${top.counter++}. `;
+        } else {
+          prefix = `• `;
+        }
+      }
+
       if (isX) {
         html += `  <li>${content}</li>\n`;
       } else {
-        html += `  <li style="${WECHAT_STYLES.li.replace('var(--font-size, 16px)', fontSize)}">${content}</li>\n`;
+        const listDepth = listStack.length; // 1-based depth
+        // Simulated margin left for indentations
+        const itemMarginLeft = listDepth * 2;
+        
+        const fontSizeReplaced = WECHAT_STYLES.p.replace('var(--font-size, 16px)', fontSize);
+        // Extract margin-bottom and margin-top from WECHAT_STYLES.p to reuse
+        const flexStyle = `display: flex; margin-bottom: 0.8em; margin-left: ${itemMarginLeft}em; font-size: ${fontSize}; line-height: 1.75; color: #3f3f3f;`;
+        
+        html += `<p style="${flexStyle}">`;
+        html += `<span style="min-width: 1.5em; flex-shrink: 0;">${prefix}</span>`;
+        html += `<span>${content}</span>`;
+        html += `</p>\n`;
       }
       continue;
     }

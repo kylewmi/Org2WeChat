@@ -73,7 +73,36 @@ export default function App() {
 
     try {
       // Create HTML blob and plain text blob
-      const htmlContent = previewRef.current.innerHTML;
+      let htmlContent = previewRef.current.innerHTML;
+      
+      if (outputPlatform === 'wechat') {
+        const tempDiv = document.createElement('div');
+        tempDiv.innerHTML = htmlContent;
+        
+        const cleanNode = (node: Node, inPre: boolean) => {
+           const isPre = inPre || node.nodeName.toLowerCase() === 'pre' || node.nodeName.toLowerCase() === 'code';
+           // Iterate backwards so we can remove nodes without messing up indices
+           for (let i = node.childNodes.length - 1; i >= 0; i--) {
+              const child = node.childNodes[i];
+              if (child.nodeType === Node.TEXT_NODE) {
+                 if (!isPre && child.nodeValue) {
+                    // If the text node only contains whitespace AND includes a newline/tab (formatting whitespace), remove it
+                    if (/^[\s]*[\n\r\t]+[\s]*$/.test(child.nodeValue)) {
+                       node.removeChild(child);
+                    } else {
+                       // Replace inline newlines with empty string to be perfectly safe
+                       child.nodeValue = child.nodeValue.replace(/[\n\r\t]+/g, '');
+                    }
+                 }
+              } else if (child.nodeType === Node.ELEMENT_NODE) {
+                 cleanNode(child, isPre);
+              }
+           }
+        };
+        cleanNode(tempDiv, false);
+        htmlContent = tempDiv.innerHTML;
+      }
+
       const textContent = previewRef.current.innerText;
 
       const htmlBlob = new Blob([htmlContent], { type: 'text/html' });
