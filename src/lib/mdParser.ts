@@ -1,5 +1,7 @@
 import { WECHAT_STYLES } from './wechatStyles';
+import { WORD_STYLES } from './wordStyles';
 import { ParserOptions } from './orgParser';
+import { normalizeTypography } from './typography';
 
 export function parseMarkdownToHtml(mdText: string, options: ParserOptions = {}): string {
   const lines = mdText.split('\n');
@@ -22,14 +24,27 @@ export function parseMarkdownToHtml(mdText: string, options: ParserOptions = {})
   const themeColor = options.themeColor || '#1a1a1a';
   const fontSize = options.fontSize || '16px';
   const isX = options.outputPlatform === 'x';
+  const isWord = options.outputPlatform === 'word';
 
   // Extend styles for markdown specifics
-  const MD_WECHAT_STYLES = {
-    ...WECHAT_STYLES,
-    h2: WECHAT_STYLES.h2.replace('var(--theme-color, #1a1a1a)', themeColor), // It wants premium minimalism, let's keep the org style or override it
-    imagePlaceholder: 'display: block; width: 100%; padding: 40px 20px; text-align: center; background-color: #f8f9fa; border: 1px dashed #ced4da; border-radius: 4px; color: #6c757d; font-size: 14px; margin-bottom: 1.5em; box-sizing: border-box;',
-    imageLink: 'color: #0366d6; text-decoration: none; word-break: break-all;'
-  };
+  let STYLES: any;
+  if (isWord) {
+    STYLES = {};
+    for (const [key, value] of Object.entries(WORD_STYLES)) {
+      STYLES[key] = value.replace(/var\(--theme-color, #1a1a1a\)/g, themeColor);
+    }
+  } else {
+    STYLES = {
+      ...WECHAT_STYLES,
+      h2: WECHAT_STYLES.h2.replace('var(--theme-color, #1a1a1a)', themeColor),
+    };
+  }
+  
+  const imagePlaceholder = isWord ? 
+    'display: block; width: 100%; padding: 40px 20px; text-align: center; background-color: #f8f9fa; border: 0.5pt solid #E0E0E0; color: #6c757d; font-size: 10.5pt; margin-bottom: 12pt; box-sizing: border-box;' :
+    'display: block; width: 100%; padding: 40px 20px; text-align: center; background-color: #f8f9fa; border: 1px dashed #ced4da; border-radius: 4px; color: #6c757d; font-size: 14px; margin-bottom: 1.5em; box-sizing: border-box;';
+  
+  const imageLink = isWord ? 'color: #0366d6; text-decoration: underline;' : 'color: #0366d6; text-decoration: none; word-break: break-all;';
 
   const processTypography = (text: string) => {
     let processed = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -52,11 +67,11 @@ export function parseMarkdownToHtml(mdText: string, options: ParserOptions = {})
     };
 
     // Replace formatting with inline styles (wechat) or raw tags (x)
-    const strongTag = isX ? `<strong>$3</strong>` : `<strong style="${WECHAT_STYLES.strong}">$3</strong>`;
-    const emTag = isX ? `<em>$3</em>` : `<em style="${WECHAT_STYLES.em}">$3</em>`;
-    const delTag = isX ? `<del>$2</del>` : `<del style="${WECHAT_STYLES.del}">$2</del>`;
-    const codeTag = isX ? `<code>$2</code>` : `<code style="padding: 2px 4px; border-radius: 4px; background-color: #f3f4f6; color: #d63384; font-family: Consolas, monospace; font-size: 0.9em; margin: 0 2px;">$2</code>`;
-    const imageLinkStyle = isX ? '' : ` style="${MD_WECHAT_STYLES.imageLink}"`;
+    const strongTag = isX ? `<strong>$3</strong>` : `<strong style="${STYLES.strong}">$3</strong>`;
+    const emTag = isX ? `<em>$3</em>` : `<em style="${STYLES.em}">$3</em>`;
+    const delTag = isX ? `<del>$2</del>` : `<del style="${STYLES.del || 'text-decoration: line-through;'}">$2</del>`;
+    const codeTag = isX ? `<code>$2</code>` : `<code style="${STYLES.code || 'padding: 2px 4px; border-radius: 4px; background-color: #f3f4f6; color: #d63384; font-family: Consolas, monospace; font-size: 0.9em; margin: 0 2px;'}">$2</code>`;
+    const imageLinkStyle = isX ? '' : ` style="${imageLink}"`;
 
     // Images: ![alt](url) -> render as placeholder
     // We match this before other things to avoid messing up the syntax inside
@@ -64,7 +79,7 @@ export function parseMarkdownToHtml(mdText: string, options: ParserOptions = {})
       if (isX) {
         return `<div><p>🖼️ 图片占位: ${alt || '无'}</p><p><a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a></p></div>`;
       }
-      return `<div style="${MD_WECHAT_STYLES.imagePlaceholder}"><div>🖼️ 此处有一张图片需要回填</div><div style="margin-top: 8px; font-size: 12px;">描述: ${alt || '无'}</div><div style="margin-top: 4px; font-size: 12px; overflow: hidden; text-overflow: ellipsis;">链接: <a href="${url}" style="${MD_WECHAT_STYLES.imageLink}" target="_blank" rel="noopener noreferrer">${url}</a></div></div>`;
+      return `<div style="${imagePlaceholder}"><div>🖼️ 此处有一张图片需要回填</div><div style="margin-top: 8px; font-size: 12px;">描述: ${alt || '无'}</div><div style="margin-top: 4px; font-size: 12px; overflow: hidden; text-overflow: ellipsis;">链接: <a href="${url}" style="${imageLink}" target="_blank" rel="noopener noreferrer">${url}</a></div></div>`;
     });
     
     // Links: [text](url)
@@ -108,14 +123,14 @@ export function parseMarkdownToHtml(mdText: string, options: ParserOptions = {})
       if (isX) {
         html += `<blockquote>\n`;
       } else {
-        html += `<blockquote style="${WECHAT_STYLES.quote}">\n`;
+        html += `<blockquote style="${STYLES.blockquote || STYLES.quote}">\n`;
       }
       
       const contentStr = blockquoteContent.join('\n');
       const paragraphs = contentStr.split(/\n\s*\n/);
       paragraphs.forEach(p => {
         if(p.trim()) {
-          const pStyle = isX ? '' : ` style="${WECHAT_STYLES.p.replace('var(--font-size, 16px)', fontSize)} margin-bottom: 0;"`;
+          const pStyle = isX ? '' : ` style="${STYLES.p.replace('var(--font-size, 16px)', fontSize)} margin-bottom: 0;"`;
           html += `<p${pStyle}>${processTypography(p.trim())}</p>\n`;
         }
       });
@@ -189,8 +204,8 @@ export function parseMarkdownToHtml(mdText: string, options: ParserOptions = {})
       });
       html += `</code></pre>\n`;
     } else {
-      html += `<section style="${MD_WECHAT_STYLES.tableWrapper}">\n`;
-      html += `<table style="${MD_WECHAT_STYLES.table}">\n`;
+      html += `<section style="${STYLES.tableWrapper || 'box-sizing: border-box; width: 100%; overflow-x: auto; margin-top: 0; margin-bottom: 1.6em;'}">\n`;
+      html += `<table style="${STYLES.table}">\n`;
       let hasHeader = separatorIndex > 0;
       if (hasHeader) {
         html += `<thead>\n`;
@@ -198,7 +213,7 @@ export function parseMarkdownToHtml(mdText: string, options: ParserOptions = {})
           html += `<tr>\n`;
           tableRows[i].cells.forEach((cell, idx) => {
             const align = colAligns[idx] || 'left';
-            html += `<th style="${MD_WECHAT_STYLES.th} text-align: ${align};">${processTypography(cell.trim())}</th>\n`;
+            html += `<th style="${STYLES.th} text-align: ${align}; ${isWord ? 'background-color: #F2F2F2; font-weight: bold;' : ''}">${processTypography(cell.trim())}</th>\n`;
           });
           html += `</tr>\n`;
         }
@@ -213,7 +228,8 @@ export function parseMarkdownToHtml(mdText: string, options: ParserOptions = {})
           html += `<tr>\n`;
           tableRows[i].cells.forEach((cell, idx) => {
             const align = colAligns[idx] || 'left';
-            html += `<td style="${MD_WECHAT_STYLES.td} text-align: ${align};">${processTypography(cell.trim())}</td>\n`;
+            const zebraStyle = isWord && i % 2 !== 0 && !hasHeader ? 'background-color: #F8F9FA;' : (isWord && i % 2 === 0 && hasHeader ? 'background-color: #F8F9FA;' : '');
+            html += `<td style="${STYLES.td} text-align: ${align}; ${zebraStyle}">${processTypography(cell.trim())}</td>\n`;
           });
           html += `</tr>\n`;
         }
@@ -228,13 +244,13 @@ export function parseMarkdownToHtml(mdText: string, options: ParserOptions = {})
 
   const flushParagraph = () => {
     if (paragraphBuffer.length > 0) {
-      const pText = paragraphBuffer.join(isX ? '\n' : '<br/>');
+      const pText = paragraphBuffer.join('\n');
       const textHtml = processTypography(pText);
-      const styleAttr = isX ? '' : ` style="${WECHAT_STYLES.p.replace('var(--font-size, 16px)', fontSize)}"`;
+      const styleAttr = isX ? '' : ` style="${STYLES.p.replace('var(--font-size, 16px)', fontSize)}"`;
       if (isX) {
-         html += `<p>${textHtml.replace(/\n/g, '<br/>')}</p>`;
+         html += `<p>${textHtml.replace(/\n/g, '<br/>')}</p>\n`;
       } else {
-         html += `<p${styleAttr}>${textHtml}</p>`;
+         html += `<p${styleAttr}>${textHtml}</p>\n`;
       }
       paragraphBuffer = [];
     }
@@ -253,7 +269,7 @@ export function parseMarkdownToHtml(mdText: string, options: ParserOptions = {})
         flushTable();
         inCodeBlock = true;
       } else {
-        html += `<pre style="${WECHAT_STYLES.pre}"><code style="${WECHAT_STYLES.code}">${codeBlockContent.join('\n').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</code></pre>\n`;
+        html += `<pre style="${STYLES.pre}"><code style="${STYLES.code}">${codeBlockContent.join('\n').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</code></pre>\n`;
         inCodeBlock = false;
         codeBlockContent = [];
       }
@@ -295,11 +311,12 @@ export function parseMarkdownToHtml(mdText: string, options: ParserOptions = {})
       const content = processTypography(headingMatch[2]);
       
       let style = '';
-      if (level === 1) style = WECHAT_STYLES.h1;
-      else if (level === 2) {
-        style = MD_WECHAT_STYLES.h2;
-      }
-      else style = WECHAT_STYLES.h3;
+      if (level === 1) style = STYLES.h1;
+      else if (level === 2) style = STYLES.h2;
+      else if (level === 3) style = STYLES.h3;
+      else if (level === 4) style = STYLES.h4 || STYLES.h3;
+      else if (level === 5) style = STYLES.h5 || STYLES.h3;
+      else style = STYLES.h6 || STYLES.h3;
       
       const tag = level <= 3 ? `h${level}` : 'h3';
       
@@ -354,15 +371,21 @@ export function parseMarkdownToHtml(mdText: string, options: ParserOptions = {})
         html += `  <li>${content}</li>\n`;
       } else {
         const listDepth = listStack.length; // 1-based depth
-        // Simulated margin left for indentations
-        const itemMarginLeft = listDepth * 2;
         
-        const fontSizeReplaced = WECHAT_STYLES.p.replace('var(--font-size, 16px)', fontSize);
-        // Extract margin-bottom and margin-top from WECHAT_STYLES.p to reuse
-        const flexStyle = `display: flex; margin-bottom: 0.8em; margin-left: ${itemMarginLeft}em; font-size: ${fontSize}; line-height: 1.75; color: #3f3f3f;`;
+        let pStyle = '';
+        if (isWord) {
+           pStyle = STYLES.p + `; margin-left: ${listDepth * 18}pt;`;
+        } else {
+           const itemMarginLeft = listDepth * 2;
+           pStyle = `display: flex; margin-bottom: 0.8em; margin-left: ${itemMarginLeft}em; font-size: ${fontSize}; line-height: 1.75; color: #3f3f3f;`;
+        }
         
-        html += `<p style="${flexStyle}">`;
-        html += `<span style="min-width: 1.5em; flex-shrink: 0;">${prefix}</span>`;
+        html += `<p style="${pStyle}">`;
+        if (!isWord) {
+           html += `<span style="min-width: 1.5em; flex-shrink: 0; font-family: 'JetBrains Mono', Consolas, monospace; color: #8e8e8e;">${prefix}</span>`;
+        } else {
+           html += `<span style="min-width: 1.5em;">${prefix}</span>`;
+        }
         html += `<span>${content}</span>`;
         html += `</p>\n`;
       }
@@ -430,12 +453,14 @@ export function parseMarkdownToHtml(mdText: string, options: ParserOptions = {})
     if (isX) {
       html += `<pre><code>${codeBlockContent.join('\n').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</code></pre>\n`;
     } else {
-      html += `<pre style="${WECHAT_STYLES.pre}"><code style="${WECHAT_STYLES.code}">${codeBlockContent.join('\n').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</code></pre>\n`;
+      html += `<pre style="${STYLES.pre}"><code style="${STYLES.code}">${codeBlockContent.join('\n').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</code></pre>\n`;
     }
   }
+
+  html = normalizeTypography(html);
 
   if (isX) {
     return html;
   }
-  return `<section style="max-width: 100%; box-sizing: border-box; overflow-wrap: break-word;">${html}</section>`;
+  return `<section style="${STYLES.container || 'max-width: 100%; box-sizing: border-box; overflow-wrap: break-word;'}">${html}</section>`;
 }

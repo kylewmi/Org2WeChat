@@ -1,8 +1,11 @@
 import { WECHAT_STYLES } from './wechatStyles';
+import { WORD_STYLES } from './wordStyles';
+import { normalizeTypography } from './typography';
 
 export interface ParserOptions {
   themeColor?: string;
   fontSize?: string;
+  outputPlatform?: 'wechat' | 'x' | 'word';
 }
 
 export function parseOrgToHtml(orgText: string, options: ParserOptions = {}): string {
@@ -22,6 +25,20 @@ export function parseOrgToHtml(orgText: string, options: ParserOptions = {}): st
   const themeColor = options.themeColor || '#1a1a1a';
   const fontSize = options.fontSize || '16px';
   const isX = options.outputPlatform === 'x';
+  const isWord = options.outputPlatform === 'word';
+
+  let STYLES: any;
+  if (isWord) {
+    STYLES = {};
+    for (const [key, value] of Object.entries(WORD_STYLES)) {
+      STYLES[key] = value.replace(/var\(--theme-color, #1a1a1a\)/g, themeColor);
+    }
+  } else {
+    STYLES = {
+      ...WECHAT_STYLES,
+      h2: WECHAT_STYLES.h2.replace('var(--theme-color, #1a1a1a)', themeColor),
+    };
+  }
   
   const processTypography = (text: string) => {
     // Escape HTML first to prevent XSS and to avoid user HTML breaking our regex logic
@@ -52,11 +69,11 @@ export function parseOrgToHtml(orgText: string, options: ParserOptions = {}): st
     // Process markdown-style and org-style formatting
     // Use (^|[^\w]) equivalent to (?<=^|[^\w]) but compatible with older browsers
     
-    const strongTag = isX ? `<strong>$2</strong>` : `<strong style="${WECHAT_STYLES.strong}">$2</strong>`;
-    const emTag = isX ? `<em>$2</em>` : `<em style="${WECHAT_STYLES.em}">$2</em>`;
-    const delTag = isX ? `<del>$2</del>` : `<del style="${WECHAT_STYLES.del}">$2</del>`;
+    const strongTag = isX ? `<strong>$2</strong>` : `<strong style="${STYLES.strong}">$2</strong>`;
+    const emTag = isX ? `<em>$2</em>` : `<em style="${STYLES.em}">$2</em>`;
+    const delTag = isX ? `<del>$2</del>` : `<del style="${STYLES.del || 'text-decoration: line-through;'}">$2</del>`;
     const uTag = isX ? `<u>$2</u>` : `<u style="text-decoration: underline;">$2</u>`;
-    const codeTag = isX ? `<code>$2</code>` : `<code style="padding: 2px 4px; border-radius: 4px; background-color: #f3f4f6; color: #d63384; font-family: Consolas, monospace; font-size: 0.9em; margin: 0 2px;">$2</code>`;
+    const codeTag = isX ? `<code>$2</code>` : `<code style="${STYLES.code || 'padding: 2px 4px; border-radius: 4px; background-color: #f3f4f6; color: #d63384; font-family: Consolas, monospace; font-size: 0.9em; margin: 0 2px;'}">$2</code>`;
 
     // Bold: **text**
     processed = replaceOutsideHTML(processed, /(^|[^\w])\*\*([^\n]+?)\*\*(?=$|[^\w])/g, `$1${strongTag}`);
@@ -90,19 +107,19 @@ export function parseOrgToHtml(orgText: string, options: ParserOptions = {}): st
   const closeBlock = () => {
      if (inBlock) {
         if (blockType === 'QUOTE') {
-          html += isX ? `<blockquote>\n` : `<blockquote style="${WECHAT_STYLES.quote}">\n`;
+          html += isX ? `<blockquote>\n` : `<blockquote style="${STYLES.blockquote || STYLES.quote}">\n`;
           const contentStr = blockContent.join('\n');
           const paragraphs = contentStr.split(/\n\s*\n/);
           paragraphs.forEach(p => {
              if(p.trim()) {
-                const pStyle = isX ? '' : ` style="${WECHAT_STYLES.p.replace('var(--font-size, 16px)', fontSize)} margin-bottom: 0;"`;
+                const pStyle = isX ? '' : ` style="${STYLES.p.replace('var(--font-size, 16px)', fontSize)} margin-bottom: 0;"`;
                 html += `<p${pStyle}>${processTypography(p.trim())}</p>\n`;
              }
           });
           html += `</blockquote>\n`;
        } else if (blockType === 'SRC' || blockType === 'EXAMPLE') {
-          const preStyle = isX ? '' : ` style="${WECHAT_STYLES.pre}"`;
-          const codeStyle = isX ? '' : ` style="${WECHAT_STYLES.code}"`;
+          const preStyle = isX ? '' : ` style="${STYLES.pre}"`;
+          const codeStyle = isX ? '' : ` style="${STYLES.code}"`;
           html += `<pre${preStyle}><code${codeStyle}>${blockContent.join('\n').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</code></pre>\n`;
        }
        inBlock = false;
@@ -199,15 +216,15 @@ export function parseOrgToHtml(orgText: string, options: ParserOptions = {}): st
       html += `</code></pre>\n`;
     } else {
       // HTML format for WeChat
-      html += `<section style="${WECHAT_STYLES.tableWrapper}">\n`;
-      html += `<table style="${WECHAT_STYLES.table}">\n`;
+      html += `<section style="${STYLES.tableWrapper || 'box-sizing: border-box; width: 100%; overflow-x: auto; margin-top: 0; margin-bottom: 1.6em;'}">\n`;
+      html += `<table style="${STYLES.table}">\n`;
       if (hasHeader) {
         html += `<thead>\n`;
         for (let i = 0; i < separatorIndex; i++) {
           html += `<tr>\n`;
           filteredRows[i].cells.forEach((cell, idx) => {
             const align = colAligns[idx] || 'left';
-            html += `<th style="${WECHAT_STYLES.th} text-align: ${align};">${processTypography(cell.trim())}</th>\n`;
+            html += `<th style="${STYLES.th} text-align: ${align}; ${isWord ? 'background-color: #F2F2F2; font-weight: bold;' : ''}">${processTypography(cell.trim())}</th>\n`;
           });
           html += `</tr>\n`;
         }
@@ -222,7 +239,8 @@ export function parseOrgToHtml(orgText: string, options: ParserOptions = {}): st
           html += `<tr>\n`;
           filteredRows[i].cells.forEach((cell, idx) => {
             const align = colAligns[idx] || 'left';
-            html += `<td style="${WECHAT_STYLES.td} text-align: ${align};">${processTypography(cell.trim())}</td>\n`;
+            const zebraStyle = isWord && i % 2 !== 0 && !hasHeader ? 'background-color: #F8F9FA;' : (isWord && i % 2 === 0 && hasHeader ? 'background-color: #F8F9FA;' : '');
+            html += `<td style="${STYLES.td} text-align: ${align}; ${zebraStyle}">${processTypography(cell.trim())}</td>\n`;
           });
           html += `</tr>\n`;
         }
@@ -239,7 +257,7 @@ export function parseOrgToHtml(orgText: string, options: ParserOptions = {}): st
   const flushParagraph = () => {
     if (paragraphBuffer.length > 0) {
       const pText = paragraphBuffer.join(isX ? '\n' : '\n');
-      const styleAttr = isX ? '' : ` style="${WECHAT_STYLES.p.replace('var(--font-size, 16px)', fontSize)}"`;
+      const styleAttr = isX ? '' : ` style="${STYLES.p.replace('var(--font-size, 16px)', fontSize)}"`;
       html += `<p${styleAttr}>${processTypography(pText)}</p>\n`;
       paragraphBuffer = [];
     }
@@ -286,9 +304,12 @@ export function parseOrgToHtml(orgText: string, options: ParserOptions = {}): st
       
       let style = '';
       if (!isX) {
-        if (level === 1) style = ` style="${WECHAT_STYLES.h1}"`;
-        else if (level === 2) style = ` style="${WECHAT_STYLES.h2.replace('var(--theme-color, #1a1a1a)', themeColor)}"`;
-        else style = ` style="${WECHAT_STYLES.h3}"`;
+        if (level === 1) style = ` style="${STYLES.h1}"`;
+        else if (level === 2) style = ` style="${STYLES.h2}"`;
+        else if (level === 3) style = ` style="${STYLES.h3}"`;
+        else if (level === 4) style = ` style="${STYLES.h4 || STYLES.h3}"`;
+        else if (level === 5) style = ` style="${STYLES.h5 || STYLES.h3}"`;
+        else style = ` style="${STYLES.h6 || STYLES.h3}"`;
         
         const tag = level <= 3 ? `h${level}` : 'h3';
         html += `<${tag}${style}>${content}</${tag}>\n`;
@@ -347,12 +368,20 @@ export function parseOrgToHtml(orgText: string, options: ParserOptions = {}): st
       if (isX) {
         html += `  <li>${content}</li>\n`;
       } else {
-        const itemMarginLeft = 2; // Flat depth
-        const fontSizeReplaced = WECHAT_STYLES.p.replace('var(--font-size, 16px)', fontSize);
-        const flexStyle = `display: flex; margin-bottom: 0.8em; margin-left: ${itemMarginLeft}em; font-size: ${fontSize}; line-height: 1.75; color: #3f3f3f;`;
+        let pStyle = '';
+        if (isWord) {
+           pStyle = STYLES.p + `; margin-left: 18pt;`;
+        } else {
+           const itemMarginLeft = 2; // Flat depth
+           pStyle = `display: flex; margin-bottom: 0.8em; margin-left: ${itemMarginLeft}em; font-size: ${fontSize}; line-height: 1.75; color: #3f3f3f;`;
+        }
         
-        html += `<p style="${flexStyle}">`;
-        html += `<span style="min-width: 1.5em; flex-shrink: 0;">${prefix}</span>`;
+        html += `<p style="${pStyle}">`;
+        if (!isWord) {
+           html += `<span style="min-width: 1.5em; flex-shrink: 0; font-family: 'JetBrains Mono', Consolas, monospace; color: #8e8e8e;">${prefix}</span>`;
+        } else {
+           html += `<span style="min-width: 1.5em;">${prefix}</span>`;
+        }
         html += `<span>${content}</span>`;
         html += `</p>\n`;
       }
@@ -400,9 +429,11 @@ export function parseOrgToHtml(orgText: string, options: ParserOptions = {}): st
   flushTable();
   closeBlock();
 
+  html = normalizeTypography(html);
+
   // Wrap the entire output in a container that WeChat will respect
   if (isX) {
     return html;
   }
-  return `<section style="max-width: 100%; box-sizing: border-box; overflow-wrap: break-word;">${html}</section>`;
+  return `<section style="${STYLES.container || 'max-width: 100%; box-sizing: border-box; overflow-wrap: break-word;'}">${html}</section>`;
 }

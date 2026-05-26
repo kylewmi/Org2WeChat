@@ -10,7 +10,7 @@ export default function App() {
   const [isCopied, setIsCopied] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [parserMode, setParserMode] = useState<'org' | 'md'>('org');
-  const [outputPlatform, setOutputPlatform] = useState<'wechat' | 'x'>('wechat');
+  const [outputPlatform, setOutputPlatform] = useState<'wechat' | 'x' | 'word'>('wechat');
   
   // Settings
   const [themeColor, setThemeColor] = useState('#1a1a1a');
@@ -75,7 +75,7 @@ export default function App() {
       // Create HTML blob and plain text blob
       let htmlContent = previewRef.current.innerHTML;
       
-      if (outputPlatform === 'wechat') {
+      if (outputPlatform === 'wechat' || outputPlatform === 'word') {
         const tempDiv = document.createElement('div');
         tempDiv.innerHTML = htmlContent;
         
@@ -101,6 +101,10 @@ export default function App() {
         };
         cleanNode(tempDiv, false);
         htmlContent = tempDiv.innerHTML;
+      }
+      
+      if (outputPlatform === 'word') {
+         htmlContent = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"></head><body>${htmlContent}</body></html>`;
       }
 
       const textContent = previewRef.current.innerText;
@@ -152,6 +156,12 @@ export default function App() {
             >
                X Articles
             </button>
+            <button
+               onClick={() => setOutputPlatform('word')}
+               className={`px-4 py-1.5 rounded-full text-xs font-semibold tracking-wider transition-all duration-200 ${outputPlatform === 'word' ? 'bg-white shadow-sm text-black' : 'text-black/50 hover:text-black'}`}
+            >
+               Word (DOCX)
+            </button>
           </div>
           <div className={`flex items-center space-x-3 transition-opacity ${outputPlatform === 'x' ? 'opacity-30 pointer-events-none' : ''}`}>
             <label className="text-xs uppercase tracking-widest text-black/50 font-semibold">主色调</label>
@@ -159,7 +169,7 @@ export default function App() {
               type="color" 
               value={themeColor} 
               onChange={(e) => {
-                if (outputPlatform === 'wechat') setThemeColor(e.target.value);
+                if (outputPlatform === 'wechat' || outputPlatform === 'word') setThemeColor(e.target.value);
               }}
               className="w-6 h-6 border-0 p-0 rounded cursor-pointer"
               disabled={outputPlatform === 'x'}
@@ -170,7 +180,7 @@ export default function App() {
             <select 
               value={fontSize} 
               onChange={(e) => {
-                if (outputPlatform === 'wechat') setFontSize(e.target.value);
+                if (outputPlatform === 'wechat' || outputPlatform === 'word') setFontSize(e.target.value);
               }}
               className="text-sm border-b border-black/20 pb-1 bg-transparent pr-4 cursor-pointer focus:outline-none"
               disabled={outputPlatform === 'x'}
@@ -181,6 +191,30 @@ export default function App() {
               <option value="17px">17px</option>
             </select>
           </div>
+          {outputPlatform === 'word' && (
+            <button 
+              onClick={() => {
+                if (!previewRef.current) return;
+                const htmlContent = previewRef.current.innerHTML;
+                const fullHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"></head><body>${htmlContent}</body></html>`;
+                const blob = new Blob(['\uFEFF' + fullHtml], { type: 'application/msword' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'Document.doc';
+                a.click();
+                URL.revokeObjectURL(url);
+              }}
+              disabled={!orgText}
+              className={`flex items-center space-x-2 px-5 py-2.5 rounded-full font-medium text-sm transition-all duration-200 ${
+                orgText 
+                  ? 'bg-blue-600 text-white hover:bg-blue-700 shadow-[0_4px_12px_rgba(37,99,235,0.2)] hover:shadow-[0_6px_16px_rgba(37,99,235,0.3)] hover:-translate-y-0.5'
+                  : 'bg-black/5 text-black/30 cursor-not-allowed'
+              }`}
+            >
+              <span>导出 Word</span>
+            </button>
+          )}
           <button 
             onClick={copyToClipboard}
             disabled={!orgText}
@@ -347,18 +381,25 @@ export default function App() {
                      </div>
                    </div>
                 )}
+                {htmlOutput && outputPlatform === 'word' && (
+                   <div className="px-5 pt-8 pb-4 bg-white select-none border-b border-black/5 mb-4 max-w-[210mm] mx-auto w-full">
+                     <div className="flex items-center text-sm text-black/40 justify-center">
+                       <span className="bg-black/5 px-3 py-1 rounded">Word A4 文档预览模式</span>
+                     </div>
+                   </div>
+                )}
                 
-                <div className="px-5 pb-24 bg-white flex-1 relative">
+                <div className="px-5 pb-24 bg-white flex-1 relative flex justify-center">
                   {htmlOutput ? (
                     <div 
                       ref={previewRef}
-                      className={`break-words ${outputPlatform === 'wechat' ? 'wechat-richtext-container' : 'x-articles-container max-w-none text-black'}`}
+                      className={`break-words ${outputPlatform === 'wechat' ? 'wechat-richtext-container w-full' : outputPlatform === 'word' ? 'max-w-[210mm] w-full bg-white shadow-xl min-h-[297mm] px-12 py-16' : 'x-articles-container max-w-none text-black w-full'}`}
                       dangerouslySetInnerHTML={{ __html: htmlOutput }}
                     />
                   ) : (
                     <div className="absolute inset-0 flex flex-col items-center justify-center opacity-30 mt-[-100px]">
                       <FileText size={48} className="mb-4 text-black/40" />
-                      <p className="text-sm text-center">实时预览区域<br/>{outputPlatform === 'wechat' ? '自动应用微信公众号样式' : '纯净语义化排版，适合 X 长文'}</p>
+                      <p className="text-sm text-center">实时预览区域<br/>{outputPlatform === 'wechat' ? '自动应用微信公众号样式' : outputPlatform === 'word' ? 'Word 文档专业排版' : '纯净语义化排版，适合 X 长文'}</p>
                     </div>
                   )}
                 </div>
